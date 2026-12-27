@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Log Loss Calculator: Multi-Class Cross-Entropy, Interactive | Malcolm Low</title>
+<meta name="description" content="Free interactive log loss calculator. Set predicted probabilities, pick the true class and watch the penalty change. Batch mode for CSV rows, a practice quiz, and the Kaggle LMSYS A/B/tie preset.">
+<link rel="canonical" href="https://myhlow.github.io/log-loss-calculator/">
+<style>
+:root{--ink:#0f172a;--mut:#475569;--line:#e2e8f0;--bg:#f8fafc;--blue:#1e5c87;--navy:#1a2f45;--red:#c0392b;--green:#117a65;--gold:#b7950b}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff;line-height:1.55}
+header{background:var(--navy);color:#e8f4f8;padding:18px 16px}
+header h1{margin:0;font-size:1.3rem}
+header p{margin:4px 0 0;color:#aed6f1;font-size:.92rem}
+main{max-width:860px;margin:0 auto;padding:16px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.tabs button{border:1px solid var(--line);background:var(--bg);padding:8px 14px;border-radius:999px;font-size:.92rem;cursor:pointer;color:var(--ink)}
+.tabs button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px;margin:0 0 16px;background:#fff}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+label.sm{font-size:.85rem;color:var(--mut)}
+select,input[type=number],textarea{font:inherit;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px}
+.cls{display:grid;grid-template-columns:auto 1fr 64px 70px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f5f9}
+.cls input[type=range]{width:100%}
+.cls .nm{font-weight:600;min-width:64px}
+.cls .pv{font-variant-numeric:tabular-nums;text-align:right}
+.cls.true .nm{color:var(--green)}
+.big{font-size:2.2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.82rem;font-weight:600}
+.good{background:#e9f7ef;color:var(--green)}.mid{background:#fef9e7;color:#9a7d0a}.bad{background:#fdecea;color:var(--red)}
+.mono{font-family:ui-monospace,Menlo,monospace;background:var(--navy);color:#e8f4f8;padding:10px 14px;border-radius:6px;overflow-x:auto;font-size:.9rem;white-space:pre}
+canvas{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:#fff}
+button.act{background:var(--blue);color:#fff;border:0;padding:8px 14px;border-radius:6px;font:inherit;cursor:pointer}
+button.ghost{background:#fff;color:var(--blue);border:1px solid var(--blue);padding:7px 12px;border-radius:6px;font:inherit;cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}
+th{background:var(--bg)}
+.note{background:#eaf4fb;border-left:4px solid #2980b9;padding:10px 14px;border-radius:0 6px 6px 0;font-size:.92rem;margin:10px 0}
+.hide{display:none}
+footer{max-width:860px;margin:0 auto;padding:10px 16px 30px;color:var(--mut);font-size:.85rem}
+a{color:var(--blue)}
+@media(max-width:520px){.cls{grid-template-columns:auto 1fr 56px;}.cls .pv2{display:none}.big{font-size:1.9rem}}
+</style>
+</head>
+<body>
+<header>
+<h1>Log Loss Calculator</h1>
+<p>Multi-class cross-entropy, made visible: see why one confident wrong answer can ruin a score.</p>
+</header>
+<main>
+<div class="tabs" role="tablist">
+<button class="on" data-t="one">Single prediction</button>
+<button data-t="batch">Batch / CSV</button>
+<button data-t="quiz">Practice</button>
+</div>
+
+<section id="t-one">
+<div class="card">
+<div class="row" style="justify-content:space-between">
+<div class="row">
+<label class="sm" for="preset">Preset</label>
+<select id="preset">
+<option value="lmsys">Kaggle LMSYS: A / B / tie</option>
+<option value="bin">Binary: no / yes</option>
+<option value="5">5 classes</option>
+<option value="custom">Custom (2 to 8 classes)</option>
+</select>
+<input id="kin" type="number" min="2" max="8" value="4" class="hide" aria-label="Number of classes" style="width:64px">
+</div>
+<label class="sm"><input type="checkbox" id="norm" checked> keep probabilities summing to 1</label>
+</div>
+<div id="classes" style="margin-top:10px"></div>
+<p class="sm" style="margin:8px 0 0;color:var(--mut);font-size:.85rem">Tap a class name to make it the true class (green).</p>
+</div>
+
+<div class="card">
+<div class="row" style="justify-content:space-between;align-items:flex-end">
+<div><div class="sm" style="color:var(--mut);font-size:.85rem">Log loss for this prediction</div><div class="big" id="loss">0</div></div>
+<div style="text-align:right"><span id="verdict" class="pill good"></span><div style="font-size:.85rem;color:var(--mut);margin-top:4px">Uniform guess scores <b id="unif"></b></div></div>
+</div>
+<div class="mono" id="formula" style="margin-top:10px"></div>
+<canvas id="curve" width="600" height="340" style="margin-top:12px" aria-label="Penalty curve, minus ln p"></canvas>
+<div class="row" style="margin-top:10px">
+<button class="ghost" id="bConf">Confident and right</button>
+<button class="ghost" id="bWrong">Confident and wrong</button>
+<button class="ghost" id="bUnif">Uniform</button>
+</div>
+</div>
+</section>
+
+<section id="t-batch" class="hide">
+<div class="card">
+<p style="margin:0 0 8px">One row per sample: the predicted probabilities, then the true class index (starting at 0). Rows are renormalised if they don't sum to 1.</p>
+<textarea id="csv" rows="8" style="width:100%;font-family:ui-monospace,Menlo,monospace;font-size:.88rem">0.70,0.20,0.10,0
+0.30,0.40,0.30,1
+0.33,0.33,0.34,2
+0.05,0.90,0.05,0
+0.60,0.30,0.10,0</textarea>
+<div class="row" style="margin-top:8px">
+<button class="act" id="bRun">Calculate</button>
+<label class="sm">clip ε <select id="eps"><option value="1e-15">1e-15 (scikit-learn)</option><option value="1e-7">1e-7</option><option value="0">none</option></select></label>
+</div>
+</div>
+<div class="card" id="bOut"></div>
+</section>
+
+<section id="t-quiz" class="hide">
+<div class="card">
+<p style="margin:0 0 10px">Estimate the log loss. Within 0.05 counts as correct.</p>
+<div id="qBox"></div>
+<div class="row" style="margin-top:10px">
+<input type="number" id="qAns" step="0.01" placeholder="your answer" style="width:140px">
+<button class="act" id="qGo">Check</button>
+<button class="ghost" id="qNext">New question</button>
+<span id="qScore" style="margin-left:auto;font-weight:600"></span>
+</div>
+<div id="qFb" style="margin-top:10px"></div>
+</div>
+<div class="note">Rule of thumb: −ln(0.9) ≈ 0.105, −ln(0.5) ≈ 0.693, −ln(0.1) ≈ 2.303, −ln(0.01) ≈ 4.605. Each factor of 10 lower on the true class adds about 2.3.</div>
+</section>
+
+<div class="card">
+<h2 style="margin:0 0 8px;font-size:1.05rem">How it is computed</h2>
+<div class="mono">LogLoss = −(1/N) Σᵢ Σⱼ yᵢⱼ · ln(pᵢⱼ)
+       = −(1/N) Σᵢ ln(p of the true class for sample i)</div>
+<p style="margin:10px 0 0">Only the probability given to the true class matters, but because probabilities share a total of 1, raising a wrong class lowers the true one. The penalty grows without limit as that probability approaches 0, which is why libraries clip it to a small ε. A model that always predicts the class frequencies scores the entropy of the labels; the uniform guess across K classes scores ln K.</p>
+<p style="margin:10px 0 0">Full derivation, the MLE connection and Python code: <a href="https://malcolmlow.com/2026/10/26/multiclass-log-loss-explained-cross-entropy-mle-python/">Multi-Class Log Loss Explained</a>. More tools: <a href="https://malcolmlow.com/tools/">free interactive maths, ML and quantum tools</a>.</p>
+</div>
+</main>
+<footer>Built by <a href="https://malcolmlow.com/about/">Malcolm Low</a>. Runs entirely in your browser; nothing is uploaded.</footer>
+<script>
+const $=id=>document.getElementById(id);
+let names=[],p=[],truth=0;
+const fmt=x=>isFinite(x)?x.toFixed(4):'∞';
+function setPreset(v){
+  if(v==='lmsys')names=['A wins','B wins','Tie'];
+  else if(v==='bin')names=['No','Yes'];
+  else if(v==='5')names=['C0','C1','C2','C3','C4'];
+  else{const k=Math.min(8,Math.max(2,+$('kin').value||4));names=Array.from({length:k},(_,i)=>'C'+i);}
+  $('kin').classList.toggle('hide',v!=='custom');
+  const K=names.length;
+  if(v==='lmsys')p=[0.5,0.3,0.2];else p=Array(K).fill(1/K);
+  truth=0;build();
+}
+function build(){
+  const c=$('classes');c.innerHTML='';
+  names.forEach((n,i)=>{
+    const d=document.createElement('div');d.className='cls'+(i===truth?' true':'');
+    d.innerHTML=`<span class="nm" role="button" tabindex="0" title="Make this the true class">${i===truth?'✓ ':''}${n}</span><input type="range" min="0" max="1000" value="${Math.round(p[i]*1000)}" aria-label="Probability of ${n}"><span class="pv">${p[i].toFixed(3)}</span><span class="pv pv2" style="color:#64748b">${(p[i]*100).toFixed(1)}%</span>`;
+    const r=d.querySelector('input');
+    r.addEventListener('input',()=>setP(i,r.value/1000));
+    const nm=d.querySelector('.nm');const pick=()=>{truth=i;build();};
+    nm.addEventListener('click',pick);nm.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}});
+    c.appendChild(d);
+  });
+  render();
+}
+function setP(i,v){
+  const K=p.length;
+  if($('norm').checked){
+    v=Math.min(1,Math.max(0,v));
+    const rest=p.reduce((a,b,j)=>j===i?a:a+b,0),left=1-v;
+    for(let j=0;j<K;j++)if(j!==i)p[j]=rest>1e-12?p[j]/rest*left:left/(K-1);
+    p[i]=v;
+  }else p[i]=v;
+  [...$('classes').children].forEach((d,j)=>{d.querySelector('input').value=Math.round(p[j]*1000);d.querySelectorAll('.pv')[0].textContent=p[j].toFixed(3);d.querySelectorAll('.pv')[1].textContent=(p[j]*100).toFixed(1)+'%';});
+  render();
+}
+function render(){
+  const s=p.reduce((a,b)=>a+b,0),pt=s>0?p[truth]/s:0;
+  const L=-Math.log(Math.max(pt,1e-15)),K=p.length,U=Math.log(K);
+  $('loss').textContent=fmt(L);$('unif').textContent=U.toFixed(4);
+  const v=$('verdict');
+  if(L<U*0.5){v.className='pill good';v.textContent='Better than uniform';}
+  else if(L<=U){v.className='pill mid';v.textContent='Only a little better than uniform';}
+  else{v.className='pill bad';v.textContent='Worse than a uniform guess';}
+  $('formula').textContent=`true class = ${names[truth]}${Math.abs(s-1)>1e-6?`   (renormalised, sum was ${s.toFixed(3)})`:''}\nLogLoss = −ln(${pt.toFixed(4)}) = ${fmt(L)}`;
+  draw(pt,L,U);
+}
+function draw(pt,L,U){
+  const cv=$('curve'),g=cv.getContext('2d'),W=cv.width,H=cv.height,pl=40,pr=14,pb=52,ptp=14,ymax=7;
+  g.clearRect(0,0,W,H);g.font='17px sans-serif';
+  const X=x=>pl+x*(W-pl-pr),Y=y=>ptp+(1-Math.min(y,ymax)/ymax)*(H-ptp-pb);
+  g.strokeStyle='#e2e8f0';g.fillStyle='#64748b';g.lineWidth=1;
+  for(let y=0;y<=ymax;y++){g.beginPath();g.moveTo(pl,Y(y));g.lineTo(W-pr,Y(y));g.stroke();g.fillText(y,pl-20,Y(y)+6);}
+  for(let x=0;x<=10;x+=2){g.fillText((x/10).toFixed(1),X(x/10)-12,H-30);}
+  g.fillText('probability given to the true class',W/2-130,H-6);
+  g.strokeStyle='#b7950b';g.setLineDash([6,5]);g.beginPath();g.moveTo(pl,Y(U));g.lineTo(W-pr,Y(U));g.stroke();g.setLineDash([]);
+  g.fillStyle='#9a7d0a';g.fillText('uniform ln K = '+U.toFixed(3),W-pr-200,Y(U)-8);
+  g.strokeStyle='#1e5c87';g.lineWidth=2.5;g.beginPath();
+  for(let i=1;i<=400;i++){const x=i/400*0.999+0.001,y=-Math.log(x);i===1?g.moveTo(X(x),Y(y)):g.lineTo(X(x),Y(y));}
+  g.stroke();
+  const px=Math.max(pt,0.001);g.fillStyle=L>U?'#c0392b':'#117a65';g.beginPath();g.arc(X(px),Y(L),9,0,7);g.fill();
+  if(L>ymax){g.fillText('↑ '+fmt(L),X(px)+10,Y(ymax)+14);}
+}
+$('preset').addEventListener('change',e=>setPreset(e.target.value));
+$('kin').addEventListener('change',()=>{const k=Math.min(8,Math.max(2,+$('kin').value||4));if(k!==names.length)setPreset('custom');});
+$('norm').addEventListener('change',()=>{if($('norm').checked){const s=p.reduce((a,b)=>a+b,0)||1;p=p.map(x=>x/s);build();}});
+function demo(kind){const K=p.length;
+  if(kind==='u')p=Array(K).fill(1/K);
+  else{const hi=0.97,lo=(1-hi)/(K-1),tgt=kind==='r'?truth:(truth+1)%K;p=Array(K).fill(lo);p[tgt]=hi;}
+  build();}
+$('bConf').onclick=()=>demo('r');$('bWrong').onclick=()=>demo('w');$('bUnif').onclick=()=>demo('u');
+
+/* batch */
+function runBatch(){
+  const eps=+$('eps').value,rows=$('csv').value.trim().split(/\n+/),out=[],bad=[];
+  rows.forEach((r,n)=>{
+    const a=r.split(/[,\s;\t]+/).filter(Boolean).map(Number);
+    if(a.length<3||a.some(isNaN)){bad.push(n+1);return;}
+    const y=a.pop(),s=a.reduce((x,z)=>x+z,0);
+    if(!Number.isInteger(y)||y<0||y>=a.length||s<=0||a.some(z=>z<0)){bad.push(n+1);return;}
+    let q=a[y]/s;if(eps>0)q=Math.min(Math.max(q,eps),1-eps);
+    out.push({n:n+1,K:a.length,y,q,l:-Math.log(q)});
+  });
+  const o=$('bOut');
+  if(!out.length){o.innerHTML='<p>No valid rows. Each row needs at least two probabilities and a true class index.</p>';return;}
+  const N=out.length,mean=out.reduce((a,b)=>a+b.l,0)/N,K=out[0].K,mixed=out.some(r=>r.K!==K);
+  const worst=[...out].sort((a,b)=>b.l-a.l),share=worst[0].l/(mean*N);
+  let h=`<div class="row" style="justify-content:space-between;align-items:flex-end"><div><div style="font-size:.85rem;color:#475569">Mean log loss over ${N} row${N>1?'s':''}</div><div class="big">${fmt(mean)}</div></div>`;
+  if(!mixed)h+=`<div style="text-align:right;font-size:.9rem;color:#475569">Uniform baseline ln ${K} = <b>${Math.log(K).toFixed(4)}</b></div>`;
+  h+=`</div>`;
+  if(N>1&&isFinite(share))h+=`<div class="note">The worst row (row ${worst[0].n}) contributes ${(share*100).toFixed(0)}% of the total loss on its own.</div>`;
+  if(bad.length)h+=`<p style="color:#c0392b;font-size:.9rem">Skipped invalid row${bad.length>1?'s':''}: ${bad.join(', ')}</p>`;
+  h+='<div style="overflow-x:auto"><table><tr><th>Row</th><th>True class</th><th>p(true)</th><th>Loss</th></tr>'+out.map(r=>`<tr><td>${r.n}</td><td>${r.y}</td><td>${r.q.toFixed(4)}</td><td style="color:${r.l>Math.log(r.K)?'#c0392b':'inherit'}">${fmt(r.l)}</td></tr>`).join('')+'</table></div>';
+  o.innerHTML=h;
+}
+$('bRun').onclick=runBatch;
+
+/* quiz */
+let Q=null,right=0,tried=0;
+function newQ(){
+  const K=2+Math.floor(Math.random()*3),raw=Array.from({length:K},()=>Math.random()**1.6+0.02),s=raw.reduce((a,b)=>a+b,0);
+  const pr=raw.map(x=>Math.round(x/s*100)/100);pr[K-1]=Math.round((1-pr.slice(0,-1).reduce((a,b)=>a+b,0))*100)/100;
+  if(pr[K-1]<=0)return newQ();
+  const y=Math.floor(Math.random()*K);Q={pr,y,ans:-Math.log(pr[y])};
+  $('qBox').innerHTML=`<div class="mono">predicted = [${pr.map(x=>x.toFixed(2)).join(', ')}]\ntrue class = ${y}  (counting from 0)</div>`;
+  $('qFb').innerHTML='';$('qAns').value='';
+}
+$('qGo').onclick=()=>{if(!Q)return;const a=parseFloat($('qAns').value);if(isNaN(a))return;tried++;
+  const ok=Math.abs(a-Q.ans)<=0.05;if(ok)right++;
+  $('qFb').innerHTML=`<span class="pill ${ok?'good':'bad'}">${ok?'Correct':'Not quite'}</span> −ln(${Q.pr[Q.y].toFixed(2)}) = <b>${Q.ans.toFixed(3)}</b>`;
+  $('qScore').textContent=`${right} / ${tried}`;};
+$('qNext').onclick=newQ;
+$('qAns').addEventListener('keydown',e=>{if(e.key==='Enter')$('qGo').click();});
+
+/* tabs */
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  ['one','batch','quiz'].forEach(t=>$('t-'+t).classList.toggle('hide',t!==b.dataset.t));
+  if(b.dataset.t==='batch'&&!$('bOut').innerHTML)runBatch();
+  if(b.dataset.t==='quiz'&&!Q)newQ();
+});
+const tp=new URLSearchParams(location.search).get('tab');
+setPreset('lmsys');
+if(tp)document.querySelector(`.tabs button[data-t="${tp}"]`)?.click();
+</script>
+</body>
+</html>
